@@ -91,6 +91,17 @@ def test_thousands_of_unseen_characters_take_no_time():
     assert time.monotonic() - start < 5
 
 
+def test_in_source_code_a_sample_number_stays():
+    sample, code = "-".join(("987", "6", "54321", "0")), mask(listed_numbers_only=True)
+    assert mask().text(sample) != sample and code.text(sample) == sample
+    assert code.text(BANK) != BANK and code.text(TAX) != TAX and code.text(PHONE) != PHONE
+
+
+def test_a_sender_that_is_a_program_stays():
+    t = "from Somsak ดาวเรืองฟ้า today"
+    assert mask().text(t) != t and mask(nobody_patterns=["^somsak"]).text(t) == t
+
+
 def test_a_row_of_figures_holds_no_mobile():
     m, row, real = mask(), "278 0 6" + "11 556 556 0 722", "room 5 0 8" + "1 234 9876"
     assert m.text(row) == row and not m.left(row)

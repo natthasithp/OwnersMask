@@ -46,7 +46,7 @@ Fields are written `table.column`, for ERPNext `tabCustomer.customer_name`. A fi
 | `presets` | `["erpnext"]` knows where ERPNext keeps names, addresses, numbers, passwords and sessions |
 | `fields` | where the real values stand, by kind: `firm` · `person` (family names) · `first` · `sender` (whole names only) · `place` (address lines that may hold a name) · `address` · `mail` · `phone` · `number` (tax, bank, ID). They are then changed everywhere, not only in that field |
 | `names` | names that stand in no table |
-| `own` | what stays: your `names`, `domains`, `mails`, `phones`, `numbers`; `everyday` words that are also somebody's name; `common_words`, `services`. `keep_account_digits` keeps the last digits of bank accounts, `id_patterns` adds the ids of your chat system |
+| `own` | what stays: your `names`, `domains`, `mails`, `phones`, `numbers`; `everyday` words that are also somebody's name; `common_words`, `services`. `nobody_patterns` are senders that are a program or an office. `listed_numbers_only` leaves numbers alone that only look like an account or ID, for source code. `keep_account_digits` keeps the last digits of bank accounts, `id_patterns` adds the ids of your chat system |
 | `empty_tables`, `empty_columns`, `empty_columns_like` | rows and columns that do not go into the copy at all |
 | `remove_text` | columns whose text becomes `(removed)`: what customers wrote themselves |
 | `empty_when`, `set_columns` | empty a column when it holds a pattern; set a column to a value, such as switching off webhooks |

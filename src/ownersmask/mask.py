@@ -23,6 +23,12 @@ def runs(t):
         yield a, done, json.loads('"%s"' % re.sub(r"(\\[nrt])", r"\\\1", s)), m.group(1)      # a line break stays the two characters \\n
 
 
+@functools.lru_cache(maxsize=None)
+def pattern(source, flags):
+    """built only when its first word is in a text: a check of a small change does not wait for all of them"""
+    return re.compile(source, flags)
+
+
 def closed(t, slashes):
     """… and back; a quote or a line break that came as a code goes back as a code, or it would end the value it stands in"""
     def code(m):
@@ -51,6 +57,7 @@ class Mask:
         self.public = (*w.PUBLIC, *own.get("public_starts", ()))
         self.lead = (*w.LEAD, *own.get("leading_words", ()))
         self.services = frozenset(x.lower() for x in own.get("services", ()))
+        self.nobody = re.compile("|".join([w.NOBODY.pattern, *own.get("nobody_patterns", ())]), re.I)
         self.own_name = re.compile("|".join(re.escape(x) for x in own.get("names", ())) or r"(?!)", re.I)
         self.keep_mail = frozenset(x.lower() for x in own.get("mails", ()))
         self.own_domain = tuple(x.lower() for x in own.get("domains", ()))
@@ -59,6 +66,7 @@ class Mask:
         self.own_digits = frozenset(w.digits(x) for x in own.get("numbers", ())) | {w.digits(x)[-9:] for x in own.get("phones", ())}
         self.own_number = re.compile("|".join(own.get("number_patterns", ())) or r"(?!)")
         self.keep_last = int(own.get("keep_account_digits", 0))
+        self.listed_only = bool(own.get("listed_numbers_only"))      # for source code: a sample number in a test stays
         self.mails = frozenset(m for m in (x.lower().rstrip(".") for x in known["mail"]) if self.outside(m))
         self.ids = frozenset(known["id"])
         self.id_shape = re.compile("|".join([w.LINE_ID, *own.get("id_patterns", ())]))
@@ -100,7 +108,7 @@ class Mask:
             whole = " ".join(w.HONORIFIC.sub("", str(v)).strip(" \"'").split())
             least = 6 if " " not in whole else 2 if w.CJK.search(whole) else 7
             if least <= len(whole) <= 60 and "@" not in whole and "_" not in whole and whole.lower() not in self.services | self.common \
-                    and not (w.NOBODY.search(whole) or self.own_name.search(whole) or whole.startswith(self.public)):
+                    and not (self.nobody.search(whole) or self.own_name.search(whole) or whole.startswith(self.public)):
                 out.setdefault(self.core(whole), SENDER)
         places = [v for v in known["place"] if v and not re.search(r"\d", str(v))]
         mine = {" ".join(w.FORM.sub(" ", x).lower().split()) for x in own_names}
@@ -121,7 +129,7 @@ class Mask:
                 whole = " ".join(w.FORM.sub(" ", v).split())       # every word short or common: then the name as a whole
                 if kind == "firm" and not named and len(whole) >= 6 and " " in whole and not whole.startswith(self.public) and not self.own_name.search(whole):
                     out[whole] = True
-                elif kind != "place" and " " in self.core(whole) and not w.THAI.search(whole) and not self.own_name.search(whole) and not w.NOBODY.search(whole):
+                elif kind != "place" and " " in self.core(whole) and not w.THAI.search(whole) and not self.own_name.search(whole) and not self.nobody.search(whole):
                     out[self.core(whole)] = True
         for m in known["mail"]:                        # the firm's name as its mail domain has it
             label = str(m).lower().rpartition("@")[2].split(".")[0]
@@ -130,23 +138,23 @@ class Mask:
         return out
 
     def _names(self):
-        self.names = []                                # (first word to look for, without tone marks, the pattern, first word as it is written)
+        self.names = []                                # (first word to look for, without tone marks, (pattern, flags), first word as it is written)
         for x, exact in sorted(self.words.items(), key=lambda i: (-len(i[0]), i[0])):
             first = x.split()[0]
             if w.THAI.search(x):
                 first = first if exact else x[:5].split()[0]
-                p = re.compile(w.loose(x, True, exact != SENDER) if exact else w.begins(x), re.I)
+                p = (w.loose(x, True, exact != SENDER) if exact else w.begins(x), re.I)
             elif " " in x or w.CJK.search(x):
-                p = re.compile(w.loose(x, joined=exact != SENDER), re.I)
+                p = (w.loose(x, joined=exact != SENDER), re.I)
             else:                                      # a short foreign name is also an everyday word (Rose / rose): as a name it has a capital
                 one = w.loose(x) if len(x) > 5 else r"%s|%s|%s(?=\.[a-z])" % (w.loose(x.title()), w.loose(x.upper()), w.loose(x.lower()))
-                p = re.compile(r"(?:(?<![A-Za-z])|(?<=\\[nrt]))(?:%s)(?:(?![A-Za-z])|(?=(?-i:[A-Z][a-z])))" % one, re.I if len(x) > 5 else 0)
+                p = (r"(?:(?<![A-Za-z])|(?<=\\[nrt]))(?:%s)(?:(?![A-Za-z])|(?=(?-i:[A-Z][a-z])))" % one, re.I if len(x) > 5 else 0)
             self.names.append((w.folded(first), p, first.lower()))
 
     def _streets(self, known):
         ours = {" ".join(str(x).split()) for x in known["own_address"]}
         lines = {" ".join(str(x).split()) for x in known["address"]} - ours
-        self.streets = [(w.folded(s.split()[0]), re.compile(r"(?:(?<![0-9A-Za-z/])|(?<=\\[nrt]))" + w.GAP.join(re.escape(x) for x in s.split()) + r"(?![0-9])", re.I), s.split()[0].lower())
+        self.streets = [(w.folded(s.split()[0]), (r"(?:(?<![0-9A-Za-z/])|(?<=\\[nrt]))" + w.GAP.join(re.escape(x) for x in s.split()) + r"(?![0-9])", re.I), s.split()[0].lower())
                         for s in sorted(lines, key=lambda x: (-len(x), x)) if len(s) >= 8 and re.search(r"\d", s) and re.search(r"[A-Za-zก-๙]", s)]
 
     # ---- the made-up values
@@ -251,7 +259,7 @@ class Mask:
         """what can be in the text at all: a plain look for the first word is much faster than a search
         → (pattern, the first word, or "" when it also stands there with something unseen in it or without its tone mark)"""
         low, plain = t.lower(), w.folded(t)
-        return [(p, first if low.count(first) == plain.count(bare) else "") for bare, p, first in patterns if bare in plain]
+        return [(pattern(*p), first if low.count(first) == plain.count(bare) else "") for bare, p, first in patterns if bare in plain]
 
     @staticmethod
     def _swap(x, new, t):
@@ -269,9 +277,6 @@ class Mask:
             at = low.find(start, max(at + 1, done))
         return "".join(out) + t[done:] if out else t
 
-    def _names_in(self, t):
-        return self._here(self.thai, t, None) + self._here(self.latin, t, t.lower())
-
     def _plain(self, t):
         if self.secrets:
             t = self.secrets.text(t)
@@ -282,10 +287,11 @@ class Mask:
         for x in self._here(self.names, t):
             t = self._swap(x, self._name, t)
         t = self.numbers.sub(self._digit_run, t)
-        t = w.ACCOUNT.sub(self._digit_run, t)
-        t = w.JOINED.sub(lambda m: m.group(1) + self._digit_run(w.ANY.match(m.group(2))), t)
-        t = w.CARD.sub(lambda m: self._digit_run(m) if w.id_ok(w.digits(m.group())) else m.group(), t)
-        t = w.NEAR_BANK.sub(self._near_bank, t)
+        if not self.listed_only:
+            t = w.ACCOUNT.sub(self._digit_run, t)
+            t = w.JOINED.sub(lambda m: m.group(1) + self._digit_run(w.ANY.match(m.group(2))), t)
+            t = w.CARD.sub(lambda m: self._digit_run(m) if w.id_ok(w.digits(m.group())) else m.group(), t)
+            t = w.NEAR_BANK.sub(self._near_bank, t)
         t = self.phones.sub(self._phone, w.MOBILE.sub(self._mobile, t))
         return self.id_shape.sub(self._id, t)
 

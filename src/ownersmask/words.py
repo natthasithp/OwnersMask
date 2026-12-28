@@ -20,7 +20,7 @@ COMMON = frozenset("""บริษัท จำกัด มหาชน สำ�
  international thailand bangkok group market trading trade food foods farm organic company limited supplier customer""".split())
 PUBLIC = ("สำนักงาน", "ศูนย์วิจัย", "สถาบัน", "มหาวิทยาลัย", "วิทยาเขต", "องค์การ", "สหกรณ์", "กลุ่ม", "ชมรม", "โครงการ")
 # senders that are no person and no customer: a mailbox's job, a program
-NOBODY = re.compile(r"(?i)\b(?:service|services|desk|support|store|cloud|team|mail|notification|no-?reply|test)\b|ทดสอ|ระบบ")
+NOBODY = re.compile(r"\b(?:service|services|desk|support|store|cloud|team|mail|notification|no-?reply|test)\b|ทดสอ|ระบบ")
 ADDRESS_WORD = re.compile(r"(?:เลขที่|หมู่ที่?|หมู่|ม\.|ถนน|ถ\.|ซอย|ซ\.|ตำบล|ต\.|อำเภอ|อ\.|แขวง|เขต|จังหวัด|จ\.|ชั้น|อาคาร|ห้อง|หมู่บ้าน|No\.?|Moo|Soi|Road|Rd\.?"
                           r"|Street|St\.?|Floor|Fl\.?|Building|District|Province|Thailand)[,.]?", re.I)
 # a mail system's own return addresses are long, and carry the real one behind "=_", "=+" or "=-"
