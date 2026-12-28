@@ -44,9 +44,9 @@ Fields are written `table.column`, for ERPNext `tabCustomer.customer_name`. A fi
 | Key | What goes there |
 |---|---|
 | `presets` | `["erpnext"]` knows where ERPNext keeps names, addresses, numbers, passwords and sessions |
-| `fields` | where the real values stand, by kind: `firm` · `person` (family names) · `first` · `sender` (whole names only) · `place` (address lines that may hold a name) · `address` · `mail` · `phone` · `number` (tax, bank, ID). They are then changed everywhere, not only in that field |
+| `fields` | where the real values stand, by kind: `firm` · `person` (family names) · `first` · `nick` (nicknames, changed only behind a title) · `sender` (whole names only) · `place` (address lines that may hold a name) · `address` · `mail` · `phone` · `number` (tax, bank, ID). They are then changed everywhere, not only in that field |
 | `names` | names that stand in no table |
-| `own` | what stays: your `names`, `domains`, `mails`, `phones`, `numbers`; `everyday` words that are also somebody's name; `common_words`, `services`. `nobody_patterns` are senders that are a program or an office. `listed_numbers_only` leaves numbers alone that only look like an account or ID, for source code. `keep_account_digits` keeps the last digits of bank accounts, `id_patterns` adds the ids of your chat system |
+| `own` | what stays: your `names`, `domains`, `mails`, `phones`, `numbers`; `everyday` words that are also somebody's name; `common_words`, `services`. `exact_names_only` leaves misspellings and short names behind a title alone. `nobody_patterns` are senders that are a program or an office. `listed_numbers_only` leaves numbers alone that only look like an account or ID, for source code. `keep_account_digits` keeps the last digits of bank accounts, `id_patterns` adds the ids of your chat system |
 | `empty_tables`, `empty_columns`, `empty_columns_like` | rows and columns that do not go into the copy at all |
 | `remove_text` | columns whose text becomes `(removed)`: what customers wrote themselves |
 | `empty_when`, `set_columns` | empty a column when it holds a pattern; set a column to a value, such as switching off webhooks |
@@ -61,6 +61,8 @@ From Python, for texts that go with the copy: `mask, _, _ = mask_from(["pg.sql"]
 - **It finds a value however it is written**: over a line break, as `\u0e01` with any number of backslashes, percent-encoded, in capitals or small letters, with an unseen character in it,
   joined by `_` or run together, a Thai name in its short form or with a tone mark missing. (The unseen character and the tone mark: names only, not addresses.
   The name of a mail sender only with its words apart.)
+- **It finds a misspelled name**, one letter wrong, missing, too many or changed over, and **a short name behind a title**: คุณต้น, Khun Anna. A list of Thai words
+  and place names keeps ordinary words out of it.
 - **A made-up value keeps its shape.** Same length, same kind of letters; a tax number keeps a right check digit; a short name still begins the long one. Made-up mobile
   numbers carry `000` in the middle, tax numbers begin with `09999` or `1000000`.
 - **It stops rather than guess.** A row it cannot read, a line that does not come back whole, a dump that ends too early: no copy.
@@ -70,8 +72,10 @@ From Python, for texts that go with the copy: `mask, _, _ = mask_from(["pg.sql"]
 ## What it does not do
 
 - **It is no anonymisation in the legal sense.** Amounts, dates, products and habits stay. Someone who knows your business may recognise a customer by them. Give the copy only to those you trust with that.
-- **Single everyday names stay.** A first name under 7 letters alone, a name that is also an ordinary word, a district: changing them would change ordinary text too.
-- **Names that stand in no field and no list** are not found: a driver mentioned in a note, a nickname, a misspelling.
+- **Single everyday names stay.** A first name under 7 letters without a title, a name that is also an ordinary word, a district: changing them would change ordinary text too.
+- **Names that stand in no field and no list** are not found: a driver mentioned in a note, a nickname nobody wrote down.
+- **A misspelling is found when it is one slip away** from a listed name of 7 letters or more, and does not make ordinary words. Two slips, shorter names, a wrong first letter
+  that sounds different, and in foreign names any wrong letter that sounds different, stay.
 - **A firm called by one ordinary word** cannot be told from that word. It stays; a name of two or more ordinary words is found as a whole.
 - **Names do not stop a copy, they are only counted**, because some are ordinary words. Addresses with a house number, contacts' phones and mails, tax and bank numbers, and ids do stop it.
 - **Text only.** Pictures, PDFs, and files packed as base64 or `--hex-blob` pass as they are. Leave those columns or files out.
@@ -99,6 +103,11 @@ found nothing on any of these kinds that the owner's earlier cleaner had caught 
 [OwnersSecret](https://github.com/natthasithp/OwnersSecret) (hides secret values from an AI agent) · [OwnersWord](https://github.com/natthasithp/OwnersWord) ·
 [OwnersFix](https://github.com/natthasithp/OwnersFix) · [OwnersAsk](https://github.com/natthasithp/OwnersAsk) · [OwnersNumbers](https://github.com/natthasithp/OwnersNumbers) ·
 [OwnersEdit](https://github.com/natthasithp/OwnersEdit)
+
+## Word list
+
+`thai_words.txt.gz` holds the Thai word list of [PyThaiNLP](https://github.com/PyThaiNLP/pythainlp) (`words_th.txt`, CC0) and the official names of Thailand's provinces, districts and
+subdistricts.
 
 ## Development
 

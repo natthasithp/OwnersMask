@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ownersmask"
-version = "0.1.1"
+version = "0.2.0"
 description = "Turns a database dump into a copy with made-up names, addresses, phones and numbers, and counts what is left. PostgreSQL and MariaDB; knows Thai and ERPNext."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -44,7 +44,7 @@ Issues = "https://github.com/natthasithp/OwnersMask/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ownersmask = ["presets/*.json"]
+ownersmask = ["presets/*.json", "thai_words.txt.gz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

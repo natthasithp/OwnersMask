@@ -6,9 +6,10 @@ import json
 import re
 from urllib.parse import quote, unquote_plus
 
+from . import near
 from . import words as w
 
-KINDS = ("firm", "person", "first", "sender", "name", "place", "address", "own_address", "mail", "contact_mail", "phone", "number", "id")
+KINDS = ("firm", "person", "first", "nick", "sender", "name", "place", "address", "own_address", "mail", "contact_mail", "phone", "number", "id")
 SENDER = 2                                             # exact, and only with its words apart: a trade site writes to you too, and its name stands in addresses
 PERCENT = re.compile(r"(?<![^\s\"'<>\\])[^\s\"'<>\\]*%[0-9A-Fa-f]{2}[^\s\"'<>\\]*")      # only from where a stretch begins: from every letter of a packed picture it took minutes
 
@@ -72,6 +73,9 @@ class Mask:
         self.id_shape = re.compile("|".join([w.LINE_ID, *own.get("id_patterns", ())]))
         self.words = self._words(known, own.get("names", ()))
         self._names()
+        self.slips, self.titled = [], None
+        if not own.get("exact_names_only"):
+            self._near(known)
         self._streets(known)
         nums = {w.digits(str(x)) for x in known["number"]} - self.own_digits
         self.numbers = self._digits(sorted((x for x in nums if len(x) >= 9), key=len, reverse=True))
@@ -100,6 +104,7 @@ class Mask:
     def _words(self, known, own_names):
         """names as they are stored → {word: exact?}; exact = only the whole word, else its first five letters are enough"""
         out = {str(x): True for x in known["name"] if x}
+        self.of_places = set()
         for v in known["first"]:                       # a rare first name says who it is; a short one is an everyday word
             v = str(v).strip()
             if re.fullmatch(r"[ก-๙]{7,}|[A-Za-z]{7,}", v) and v.lower() not in self.common and not self.own_name.search(v):
@@ -124,6 +129,8 @@ class Mask:
                     thai = bool(w.THAI.search(x))
                     if len(x) < (5 if thai else 4) or x.lower() in self.common or not re.search(r"[A-Za-zก-๙]", x) or self.own_name.search(x):
                         continue
+                    if kind == "place" and x not in out:
+                        self.of_places.add(x)
                     out[x] = not thai or person or x.startswith(self.public) or len(x) < 6
                     named = True
                 whole = " ".join(w.FORM.sub(" ", v).split())       # every word short or common: then the name as a whole
@@ -150,6 +157,15 @@ class Mask:
                 one = w.loose(x) if len(x) > 5 else r"%s|%s|%s(?=\.[a-z])" % (w.loose(x.title()), w.loose(x.upper()), w.loose(x.lower()))
                 p = (r"(?:(?<![A-Za-z])|(?<=\\[nrt]))(?:%s)(?:(?![A-Za-z])|(?=(?-i:[A-Z][a-z])))" % one, re.I if len(x) > 5 else 0)
             self.names.append((w.folded(first), p, first.lower()))
+
+    def _near(self, known):
+        """what is no exact find: a name with one slip in it, and a first name or nickname behind a title, which alone may be an ordinary word"""
+        for x, how in self.words.items():              # a part of an address has a place name one slip away
+            if how != SENDER and x not in self.of_places and len(x) >= near.LEAST and not self.is_everyday(x) and not re.search(r"\s", x) and not w.CJK.search(x):
+                self.slips.append(near.slips(x.lower()))
+        short = {w.HONORIFIC.sub("", str(v)).strip(" .,()").split(" ")[0] for k in ("first", "nick") for v in known[k] if str(v).strip()}
+        self.titled = near.titled(x for x in short if re.fullmatch(r"[ก-๎]{2,}|[A-Za-z]{3,}", x) and x.lower() not in self.common and not self.is_everyday(x)
+                                  and not self.own_name.search(x))
 
     def _streets(self, known):
         ours = {" ".join(str(x).split()) for x in known["own_address"]}
@@ -191,6 +207,31 @@ class Mask:
         common = [p.lower().strip(".,") in self.common for p in x[::2]]
         keep = not all(common)                         # a name of everyday words only has nothing else to change
         return "".join(p if n % 2 or keep and common[n // 2] else self.shape(p) for n, p in enumerate(x))
+
+    def _near_finds(self, t):
+        """→ (start, end) of names with a slip and of names behind a title"""
+        low, out = t.lower(), []
+        if len(low) != len(t):                         # a rare letter that is two in small: only the plain ones are made small
+            low = re.sub("[A-Z]+", lambda m: m.group().lower(), t)
+        for a, b, p, q in self.slips:
+            if a in low or b in low:
+                for m in near.with_slip(t, low, a, b, pattern(p, re.I).match, pattern(q, re.I).match):
+                    s = m.group()
+                    if not (s.lower() in self.common or s.lower() in near.PLACES or self.is_everyday(s) or self.own_name.search(s)
+                            or w.THAI.search(s) and (len(s) < near.LONG or s.startswith(self.public)) and near.ordinary(t, m.start(), m.end())):
+                        out.append(m.span())
+        for m in near.behind_titles(self.titled, t, low) if self.titled else ():
+            if not (near.longest(t, m.start()) >= m.end() or near.longest(t, m.start(1)) > m.end()):
+                out.append(m.span(1))
+        return sorted(out)
+
+    def _near_names(self, t):
+        out, done = [], 0
+        for a, b in self._near_finds(t):
+            if a >= done:
+                out += t[done:a], self.shape(t[a:b])
+                done = b
+        return "".join(out) + t[done:] if out else t
 
     def _street(self, m):
         return "".join(p if n % 2 or w.ADDRESS_WORD.fullmatch(p) else self.shape(p) for n, p in enumerate(w.GAPS.split(m.group())))
@@ -286,6 +327,7 @@ class Mask:
             t = w.MAIL.sub(self._mail, t)
         for x in self._here(self.names, t):
             t = self._swap(x, self._name, t)
+        t = self._near_names(t)
         t = self.numbers.sub(self._digit_run, t)
         if not self.listed_only:
             t = w.ACCOUNT.sub(self._digit_run, t)
@@ -319,13 +361,13 @@ class Mask:
         if "\\u" in t:
             t += "\n" + "\n".join(x[2] for x in runs(t))
         if "%" in t:
-            t += "\n" + unquote_plus(t)
+            t += "\n" + "\n".join(unquote_plus(m.group()) for m in PERCENT.finditer(t))      # only what is encoded: the + of a time stamp is no blank
         flat = t.replace("ํา", "ำ").replace("ำ", "า")      # the text of a PDF often has า for ำ
         changed = lambda p, f: any(f(m) != m.group() for m in p.finditer(t))      # noqa: E731
         found = {"an id": any(x.group() in self.ids for x in self.id_shape.finditer(t)),
                  "a mail address": "@" in t and changed(w.MAIL, self._mail), "a mobile number": changed(w.MOBILE, self._mobile),
                  "a tax, bank or ID number": changed(self.numbers, self._digit_run), "a phone number": changed(self.phones, self._phone),
                  "a name": any(not self.is_everyday(m.group()) for p, _ in self._here(self.names, t) for m in p.finditer(t))
-                 or any(x.replace("ำ", "า") in flat for x in self.words if "ำ" in x),
+                 or any(x.replace("ำ", "า") in flat for x in self.words if "ำ" in x) or bool(self._near_finds(t)),
                  "a street address": any(p.search(t) for p, _ in self._here(self.streets, t))}
         return [k for k, v in found.items() if v]

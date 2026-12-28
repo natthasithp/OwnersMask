@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Finds a listed name with one slip in it: a letter wrong, missing, too many, or two changed over. The name must have 7 letters or more. A list of Thai words and place names decides what is an ordinary word.
+- Finds a first name of any length when a title stands in front (คุณ, พี่, นาย, Khun, Mr. …), and nicknames from the new field kind `nick`.
+- `exact_names_only` turns both off.
+- `left()` no longer takes a time stamp for a mobile number when a per cent sign stands in the same text.
+
 ## 0.1.1
 
 - `listed_numbers_only`: changes only the tax, bank and ID numbers of your lists. For source code, where a sample number in a test must stay.

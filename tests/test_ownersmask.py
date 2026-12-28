@@ -80,9 +80,40 @@ def test_a_made_up_value_keeps_its_shape():
     assert m.text("a@b.co made.up.buyer.of.this.test@naver.com").startswith("a@b.co ") and m.text("made.up.buyer.of.this.test@naver.com").endswith("@naver.com")
 
 
-@pytest.mark.parametrize("t", ["วันที่ 2026-12-28 09:15:00 ยอด 18,410.00 บาท", "version 3.14.1 build 1234567890", "ถนนฟ้าสาย 188/123", "the top of a hill, sugar", "สดไสคำฟ้า", "noreply@example.com", "", "\\N\t\\N"])
+@pytest.mark.parametrize("t", ["วันที่ 2026-12-28 09:15:00 ยอด 18,410.00 บาท", "version 3.14.1 build 1234567890", "ถนนฟ้าสาย 188/123", "the top of a hill, sugar", "สดไขคำฟ้า", "noreply@example.com", "", "\\N\t\\N"])
 def test_nothing_real_stays_as_it_is(t):
     assert mask().text(t) == t
+
+
+SLIP = {**KNOWN, "firm": [*KNOWN["firm"], "Mornington Gate Ltd"], "first": ["ต้น", "สมบัติ", "Anna"], "nick": ["เอก"]}
+
+
+@pytest.mark.parametrize("t", ["วงศ์ดาวเรืองฟา", "วงษ์ดาวเรืองฟ้า", "วงศ์ดาวเรื่องฟ้า", "วงศ์ดาเวรืองฟ้า", "วงดาวเรืองฟ้า", "ฟ่าครามสดใส", "Morninton", "MORNIGNTON", "mornnington", "Morningtan",
+                               "คุณต้น", "พี่ต้น ครับ", "คุณ สมบัติ มาแล้ว", "น้องเอก", "K.Anna", "Mr. Anna", "khun anna", "a\\nKhun Anna"])
+@pytest.mark.parametrize("around", ["in a sentence", "as escaped JSON", "as escaped JSON in a dump", "in a link"])
+def test_a_slip_in_a_name_and_a_short_name_behind_a_title(t, around):
+    if "\\" in t and around != "in a sentence":
+        return
+    m, x = Mask(SLIP, {}, KEY), AROUND[around](t)
+    out = m.text(x)
+    assert t not in out and out != x and m.left(x) and not m.left(out) and m.text(out) == out
+    assert t.startswith(("คุณ", "พี่", "น้อง", "K.", "Mr.", "khun", "a")) is (t[:2] in m.text(t)), "the title stays"
+
+
+@pytest.mark.parametrize("t", ["ต้นไม้ เอกสาร สมบัติ Anna", "คุณสมบัติของสินค้า", "คุณเอกสาร", "ขอบคุณต้นทาง", "พี่ต้นไม้", "นายเอกชน", "เป้าต้น", "Mr. Annabel", "in the morning ton", "Horningtin", "ฟ้าผ่า ดาวเรือง"])
+def test_ordinary_words_are_no_slip(t):
+    m = Mask(SLIP, {}, KEY)
+    assert m.text(t) == t and not m.left(t)
+
+
+def test_exact_names_only():
+    t = "Morninton, คุณต้น, วงศ์ดาวเรื่องฟ้า"
+    assert Mask(SLIP, {"exact_names_only": True}, KEY).text(t) == t and Mask(SLIP, {}, KEY).text(t) != t
+
+
+def test_a_time_stamp_beside_a_per_cent_sign_is_no_mobile():
+    t = "at 06.8" + "12345+07:00 done 100%25 of it"
+    assert mask().text(t) == t and not mask().left(t) and mask().left("a%20" + PHONE)
 
 
 def test_thousands_of_unseen_characters_take_no_time():
