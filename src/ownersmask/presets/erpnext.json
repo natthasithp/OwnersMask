@@ -1,0 +1,23 @@
+{
+  "fields": {
+    "own": ["tabCompany.company_name", "tabCompany.phone_no", "tabCompany.fax", "tabCompany.email", "tabCompany.tax_id"],
+    "firm": ["tabCustomer.customer_name", "tabSupplier.supplier_name", "tabLead.lead_name", "tabLead.company_name", "tabContact.company_name", "tabProspect.company_name"],
+    "person": ["tabContact.last_name"],
+    "first": ["tabContact.first_name"],
+    "sender": ["tabContact.full_name", "tabDriver.full_name"],
+    "place": ["tabAddress.address_line1"],
+    "address": ["tabAddress.address_line1", "tabAddress.address_line2"],
+    "mail": ["tabContact.email_id", "tabContact Email.email_id", "tabLead.email_id", "tabAddress.email_id", "tabCustomer.email_id", "tabSupplier.email_id"],
+    "phone": ["tabContact.phone", "tabContact.mobile_no", "tabContact Phone.phone", "tabAddress.phone", "tabAddress.fax", "tabCustomer.mobile_no", "tabSupplier.mobile_no", "tabLead.mobile_no", "tabLead.phone"],
+    "number": ["tabCustomer.tax_id", "tabSupplier.tax_id", "tabAddress.tax_id", "tabBank Account.bank_account_no", "tabBank Account.iban"]
+  },
+  "own_rows": {
+    "tabAddress": { "key": "name", "in": "tabDynamic Link.parent", "where": { "parenttype": "Address", "link_doctype": "Company" } }
+  },
+  "empty_tables": ["__Auth", "tabSessions", "tabAccess Log", "tabError Log", "tabScheduled Job Log", "tabActivity Log", "tabOAuth Bearer Token", "tabOAuth Authorization Code", "tabToken Cache", "tabEmail Queue", "tabEmail Queue Recipient", "tabDeleted Document", "tabIntegration Request", "tabWebhook Request Log", "tabRoute History", "tabView Log"],
+  "empty_columns_like": { "^(?:tab|__)": "token$|secret|passw|api_key|private_key|^sid$|sessiondata|reset_password_key" },
+  "remove_text": ["tabCommunication.content", "tabCommunication.text_content"],
+  "empty_columns": ["tabCommunication.sender_full_name"],
+  "empty_when": { "tabVersion.data": "base64" },
+  "set_columns": { "tabWebhook.enabled": 0, "tabEmail Account.enable_outgoing": 0, "tabEmail Account.enable_incoming": 0 }
+}
