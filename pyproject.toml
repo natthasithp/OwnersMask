@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ownersmask"
-version = "0.2.1"
+version = "0.2.1rc1"
 description = "Turns a database dump into a copy with made-up names, addresses, phones and numbers, and counts what is left. PostgreSQL and MariaDB; knows Thai and ERPNext."
 readme = "README.md"
 requires-python = ">=3.10"
