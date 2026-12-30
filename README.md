@@ -1,22 +1,24 @@
 # OwnersMask
 
-**Turns a database dump into a copy with made-up people in it, and then counts what is left. If the count finds a number, an address or an id that is still real,
-the copy does not get its name.**
+Turns a database dump into a copy with made-up people in it, and then counts what is left.
 
-Built for a one-person company run with AI agents. It is shaped by how one owner really uses it every day; if you work the same
-way, it should fit you too.
+Tests are worth most on real data, and real data must not leave the house. OwnersMask reads the real names, addresses and numbers out of your dumps and
+replaces them everywhere, also in notes and in JSON. The same customer has the same made-up name in every table. A second program then counts. If it
+finds a number, an address or an id that is still real, the copy does not get its name.
 
-Tests are worth most on real data, and real data must not leave the house. OwnersMask takes dumps of PostgreSQL and MariaDB or MySQL, also several that belong together,
-and gives back dumps that load the same way. The same customer has the same made-up name in all of them, in every table, note and piece of JSON:
+It takes dumps of PostgreSQL and MariaDB or MySQL, also several that belong together, and gives back dumps that load the same way. It knows Thai and
+ERPNext.
 
-```
-before   7  บริษัท ฟ้าครามสดใส จำกัด   08x-xxx-xxxx   {"note": "call Sugar Hill, 88/123 ถนนฟ้าคราม"}
-after    7  บริษัท ค้าถวายขหใด จำกัด   080-000-5656   {"note": "call Heleb Sorc, 67/208 กพกจ้าหถาส"}
-```
+In our own system it stands wherever text leaves the server:
 
-PostgreSQL · MariaDB / MySQL · knows Thai and ERPNext · Linux · Python 3.10+, no other dependencies · MIT licensed · alpha
+- Every night our tests run on GitHub's machines. The names of customers and contacts in the code and the test data are replaced before that copy goes out.
+- A commit or push with a real name, address or number in it is refused.
+- The gateway in front of our AI models takes its list of names from here, so that they do not reach a model that may not see them.
 
-## Set it up
+For this we call the Python classes with lists from our own ERPNext. We do not run the `ownersmask` command every night; it is tested on copies of our two
+databases ([Measured](#measured)).
+
+## Install
 
 ```bash
 python3 -m venv ~/.ownersmask/venv
@@ -24,10 +26,14 @@ python3 -m venv ~/.ownersmask/venv
 ~/.ownersmask/venv/bin/ownersmask setup ~/.ownersmask/mask
 ```
 
-`setup` writes a key and a first `settings.json`, and never touches them again. The key decides the made-up values: the same key gives the same copy every night.
-**Whoever has the key can test a guess against the copy, so it stays where the real data is.**
+Linux, Python 3.10 or newer, no other dependencies.
 
-Then make the dumps and mask them. Give all dumps that belong together in one go:
+`setup` writes a key and a first `settings.json`, and never touches them again. The key decides the made-up values: the same key gives the same copy every
+time. **Whoever has the key can test a guess against the copy, so it stays where the real data is.**
+
+## Example
+
+Make the dumps and mask them. Give all dumps that belong together in one go:
 
 ```bash
 pg_dump mydb > pg.sql
@@ -35,7 +41,33 @@ mariadb-dump --single-transaction --hex-blob erp > erp.sql
 ownersmask run ~/.ownersmask/mask/settings.json pg.sql erp.sql --out clean/ --show left.json
 ```
 
-`left.json` holds the real names that are still in the copy, for your eyes only. Look at it after the first runs.
+A small invented table, with `customers.name` as a `firm` field and `customers.address` as an `address` field:
+
+```
+before   7  Bluewater Mills Co., Ltd.   88/123 Sugar Hill Road   call BLUEWATER MILLS about the lorry
+         8  บริษัท ฟ้าครามสดใส จำกัด       9/12 ถนนฟ้าคราม           ฟ้าครามสดไส จ่ายวันศุกร์
+         9  QZX Company                 4/56 Lantern Lane        QZX Co., Ltd. pays on Friday
+
+after    7  Tpaunelim Dawvv Co., Ltd.   95/689 Gepub Sabt Road   call TPAUNELIM DAWVV about the lorry
+         8  บริษัท จ้าอชาทอคใย จำกัด       0/23 รชพอ้าขหาถ           จ้าอชาทอคไส จ่ายวันศุกร์
+         9  HLH Company                 2/04 Hefhahb Gisa        HLH Co., Ltd. pays on Friday
+```
+
+The name in the second note is misspelled and is found all the same. `left.json` holds the real names that are still in the copy, for your eyes only. Look
+at it after the first runs.
+
+`ownersmask check SETTINGS --before DUMP... --after DUMP...` only counts. Both commands end with 0 when the copy is clean, 1 when a value that must go is
+still there, and 2 when something could not be read.
+
+From Python, for texts that go with the copy:
+
+```python
+from ownersmask.learn import mask_from, settings
+
+mask, _, _ = mask_from(["pg.sql"], settings("settings.json"))
+mask.text("Dear Bluewatre Mills")      # 'Dear Tpaunelho Dawvv'
+mask.left("Dear Bluewater Mills")      # ['a name']: something real is in it. [] = nothing found
+```
 
 ## Settings
 
@@ -52,9 +84,7 @@ Fields are written `table.column`, for ERPNext `tabCustomer.customer_name`. A fi
 | `empty_when`, `set_columns` | empty a column when it holds a pattern; set a column to a value, such as switching off webhooks |
 | `secrets` | a folder of [OwnersSecret](https://github.com/natthasithp/OwnersSecret), if passwords and keys in running text are to go too. Needs `ownerssecret` installed |
 
-From Python, for texts that go with the copy: `mask, _, _ = mask_from(["pg.sql"], settings("settings.json"))`, then `mask.text(t)`, and `mask.left(t)` as a gate.
-
-## What it does
+## How it works
 
 - **It learns from the dumps.** Names, addresses and numbers from the fields you name; mail addresses and LINE ids wherever they stand. Mobile numbers, Thai bank
   accounts and Thai ID and tax numbers with a right check digit are changed even when they stand in no list.
@@ -69,7 +99,7 @@ From Python, for texts that go with the copy: `mask, _, _ = mask_from(["pg.sql"]
 - **A second program counts.** `check` shares no list and no pattern with the masker. It reads the real values from the untouched dumps itself. Our own first counter
   shared the cleaner's matching, and said 0 where the cleaner was blind.
 
-## What it does not do
+## Limits
 
 - **It is no anonymisation in the legal sense.** Amounts, dates, products and habits stay. Someone who knows your business may recognise a customer by them. Give the copy only to those you trust with that.
 - **Single everyday names stay.** A first name under 7 letters without a title, a name that is also an ordinary word, a district: changing them would change ordinary text too.
@@ -86,35 +116,63 @@ From Python, for texts that go with the copy: `mask, _, _ = mask_from(["pg.sql"]
 
 ## Measured
 
-On 28 December 2026, on the owner's real data: a PostgreSQL dump of 63 MB and an ERPNext dump of 73 MB, masked together with the settings of the house.
+On 28 December 2026 with version 0.1.0, on our own real data: a PostgreSQL dump of 63 MB and an ERPNext dump of 73 MB, masked together.
 
 | Real values from the named fields | Still in the copy, as `check` counts |
 |---|---|
 | tax and bank numbers, contacts' phones and mails, addresses with a house number, LINE ids | 0 |
-| names of customers, suppliers, contacts and mail senders | about 1 in 10 before the owner's own everyday words and services are taken off; a stricter look by hand left 19 single words |
+| names of customers, suppliers, contacts and mail senders | about 1 in 10 before our own everyday words and services are taken off; a stricter look by hand left 19 single words |
 
-Both copies load, the PostgreSQL one with the same tables and number of rows; the ledger still balances to the same sum, and all JSON of the change history is valid. Masking and
-counting took about 3 to 7 minutes with three processes, depending on what else the computer did, and 130 MB of memory for the largest process. A third count, written apart from this package,
-found nothing on any of these kinds that the owner's earlier cleaner had caught and this one missed.
+Both copies load, the PostgreSQL one with the same tables and number of rows. The ledger still balances to the same sum, and all JSON of the change history
+is valid. It took about 3 to 7 minutes with three processes, depending on what else the computer did, and 130 MB of memory for the largest process.
+
+On 30 December 2026, 0.2.0 against 0.2.1 on our own lists of 499 customers, suppliers and contacts. Each name was put into a sentence as it is written on
+file, and the longer ones also with two letters changed over:
+
+| | 0.2.0 | 0.2.1 |
+|---|---|---|
+| names still readable | 37 | 36 |
+| names with two letters changed over, still readable | 39 | 39 |
+| files of our own code changed by mistake, of 80 | 0 | 0 |
+
+The 36 are first names of contacts, short or everyday ones, and no customer is among them. The one that is gone is the firm with a very short name that
+0.2.1 was made for.
 
 **The tool was improved with this very data**, so expect less from the first run on yours. That is what `--show` is for.
 
-## Family
+## Releases
 
-[OwnersSecret](https://github.com/natthasithp/OwnersSecret) (hides secret values from an AI agent) · [OwnersWord](https://github.com/natthasithp/OwnersWord) ·
-[OwnersFix](https://github.com/natthasithp/OwnersFix) · [OwnersAsk](https://github.com/natthasithp/OwnersAsk) · [OwnersNumbers](https://github.com/natthasithp/OwnersNumbers) ·
-[OwnersEdit](https://github.com/natthasithp/OwnersEdit)
+A new version is published as a trial first, with a number that ends in `rc1`. pip gives you a trial only when you ask for it, by that exact number or
+with `--pre`. We run the trial on our own server. If nothing breaks, the same code is published as the real version. If something does, we fix it and
+publish the next trial. We started this on 29 December 2026, and 0.2.1 is the first version that went this way.
 
-## Word list
+What changed in each version is in the [CHANGELOG](https://github.com/natthasithp/OwnersMask/blob/main/CHANGELOG.md).
 
-`thai_words.txt.gz` holds the Thai word list of [PyThaiNLP](https://github.com/PyThaiNLP/pythainlp) (`words_th.txt`, CC0) and the official names of Thailand's provinces, districts and
-subdistricts.
+## The Owners packages
+
+Each one installs and works on its own.
+
+- [OwnersAsk](https://github.com/natthasithp/OwnersAsk): hands a whole task to a cheaper model and returns one small packet
+- [OwnersEdit](https://github.com/natthasithp/OwnersEdit): picks which past edits the next AI draft may see
+- [OwnersFix](https://github.com/natthasithp/OwnersFix): checks a fix an AI made by itself before it goes in
+- [OwnersMask](https://github.com/natthasithp/OwnersMask): turns a database dump into a copy with made-up people in it
+- [OwnersNumbers](https://github.com/natthasithp/OwnersNumbers): checks that every figure in a text stands in its sources
+- [OwnersRead](https://github.com/natthasithp/OwnersRead): turns books and documents into checked, searchable notes
+- [OwnersSecret](https://github.com/natthasithp/OwnersSecret): hides secret values in what an AI coding agent reads back
+- [OwnersTrace](https://github.com/natthasithp/OwnersTrace): counts the library functions your tests really call
+- [OwnersUpdate](https://github.com/natthasithp/OwnersUpdate): updates a Docker Compose service, and rolls it back with its data when the check fails
+- [OwnersWord](https://github.com/natthasithp/OwnersWord): lets an AI agent act only on an order the owner typed
+
+MIT licensed.
 
 ## Development
 
-```
+```bash
 pip install -e ".[test]"
 pytest
 ```
 
 A value you found left is best reported as one more line in `REAL` or `AROUND` in the tests, **made up**.
+
+`thai_words.txt.gz` holds the Thai word list of [PyThaiNLP](https://github.com/PyThaiNLP/pythainlp) (`words_th.txt`, CC0) and the official names of Thailand's
+provinces, districts and subdistricts.
