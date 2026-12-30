@@ -12,6 +12,9 @@ UNSEEN = INV + "{0,3}"                              # a few only: a mail can hol
 TONE = "[่้๊๋]"
 FOLD = re.compile(INV + "|" + TONE)
 FORM = re.compile(r"บริษัท|ห้างหุ้นส่วนจำกัด|จำกัด|\(มหาชน\)|\(?สำนักงานใหญ่\)?|\b(?:Company|Limited|Co|Ltd|Inc|LLC|GmbH|BV|B\.V)\b[.,]*", re.I)
+# a name of two or three letters is a firm only beside one of these
+_AFTER = r"(?i:company|co|corporation|corp|limited|ltd|inc|llc|gmbh|b\.?v)(?![A-Za-z]|-[A-Za-z])|จำกัด|\(มหาชน\)"
+_FRONT = ("บริษัท", "บจก.", "หจก.", "ห้างหุ้นส่วนจำกัด")
 TITLE = re.compile(r"^\s*(?:นางสาว|นาย|นาง|คุณ|น\.ส\.|พี่)\s*\S+")
 HONORIFIC = re.compile(r"^\s*(?:นางสาว|นาย|นาง|คุณ|น\.ส\.|พี่|Mrs?\.?|Ms\.?)\s+")
 LEAD = ("โรงสี", "ท่าข้าว", "มูลนิธิ", "ห้างหุ้นส่วนจำกัด", "บริษัท")
@@ -87,6 +90,15 @@ def loose(phrase, tones=False, joined=True):
     if not joined or len(re.sub(r"\W", "", phrase)) < 8:                       # a mail sender (a trade site too), or too short to be sure
         return apart
     return r"(?:%s|(?:(?<![A-Za-z])|(?<=\\[nrt]))%s(?![A-Za-z]))" % (apart, "[_-]?".join(words))
+
+
+def beside_form(name):
+    """a firm's name too short to say anything alone (ABC, S&P): found only with its kind of company behind it or in front, which stays"""
+    ways = sorted({name, name.upper(), name.title()}, key=lambda x: (x != name, x))      # in small letters it is an ordinary word
+    one = "(?:%s)" % "|".join(GAP.join(UNSEEN.join(p for p, _ in letters(x)) for x in way.split()) for way in ways)
+    behind = r"(?=(?:%s|[,(_-]){0,3}(?:%s))" % (GAP[:-1], _AFTER)
+    front = "(?:%s)" % "|".join("(?<=%s%s)" % (re.escape(x), blank) for x in _FRONT for blank in ("", r"\s"))
+    return r"(?:(?<![0-9A-Za-zก-๎&])|(?<=\\[nrt])|(?<=บริษัท))%s%s|%s%s(?![0-9A-Za-zก-๎])" % (one, behind, front, one)
 
 
 def begins(word):

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Finds a firm whose name is too short to be looked for alone (`QZX Company`, `Q&Z Co., Ltd.`, `บริษัท ฬอ จำกัด`): only with its kind of company behind it or in front. Alone, or in small letters, it stays.
+
 ## 0.2.0
 
 - Finds a listed name with one slip in it: a letter wrong, missing, too many, or two changed over. The name must have 7 letters or more. A list of Thai words and place names decides what is an ordinary word.

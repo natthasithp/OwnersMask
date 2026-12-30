@@ -106,6 +106,27 @@ def test_ordinary_words_are_no_slip(t):
     assert m.text(t) == t and not m.left(t)
 
 
+TINY = {**KNOWN, "firm": [*KNOWN["firm"], "QZX Company", "Q&Z Co., Ltd.", "บริษัท ฬอ จำกัด", "Food Company"]}
+
+
+@pytest.mark.parametrize("t", ["QZX Company", "QZX Co., Ltd.", "Qzx Limited", "QZX, Inc.", "QZX_Company", "QZX\\nCompany", "บริษัท QZX จำกัด", "บริษัทQZX", "บจก.QZX", "Q&Z Company", "บริษัท ฬอ จำกัด", "บริษัทฬอจำกัด"])
+@pytest.mark.parametrize("around", ["in a sentence", "as escaped JSON", "as escaped JSON in a dump", "in a link"])
+def test_a_firm_with_a_very_short_name_beside_its_form(t, around):
+    if "\\" in t and around != "in a sentence":
+        return
+    m, x = Mask(TINY, {}, KEY), AROUND[around](t)
+    out = m.text(x)
+    assert out != x and t not in out and m.left(x) and not m.left(out) and m.text(out) == out
+    form = re.sub(r"(?i)qzx|q&z|ฬอ", " ", t)
+    assert len(m.text(t)) == len(t) and all(p in m.text(t) for p in form.split()), "the kind of company stays"
+
+
+@pytest.mark.parametrize("t", ["QZX", "the QZX file", "qzx company", "AQZX Company", "QZX-9 Company", "QZX co-operation", "QZX coming", "บริษัท QZXA", "Food Company", "ฬอ", "บริษัท ฬอง จำกัด"])
+def test_a_very_short_name_alone_stays(t):
+    m = Mask(TINY, {}, KEY)
+    assert m.text(t) == t and not m.left(t)
+
+
 def test_exact_names_only():
     t = "Morninton, คุณต้น, วงศ์ดาวเรื่องฟ้า"
     assert Mask(SLIP, {"exact_names_only": True}, KEY).text(t) == t and Mask(SLIP, {}, KEY).text(t) != t

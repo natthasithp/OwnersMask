@@ -105,6 +105,7 @@ class Mask:
         """names as they are stored → {word: exact?}; exact = only the whole word, else its first five letters are enough"""
         out = {str(x): True for x in known["name"] if x}
         self.of_places = set()
+        self.short = set()                             # firms' names too short to be looked for alone
         for v in known["first"]:                       # a rare first name says who it is; a short one is an everyday word
             v = str(v).strip()
             if re.fullmatch(r"[ก-๙]{7,}|[A-Za-z]{7,}", v) and v.lower() not in self.common and not self.own_name.search(v):
@@ -138,6 +139,9 @@ class Mask:
                     out[whole] = True
                 elif kind != "place" and " " in self.core(whole) and not w.THAI.search(whole) and not self.own_name.search(whole) and not self.nobody.search(whole):
                     out[self.core(whole)] = True
+                elif kind == "firm" and not named and len(whole) >= 2 and re.search(r"[A-Za-zก-ฮ]", whole) and not whole.startswith(self.public) \
+                        and not self.own_name.search(whole) and not all(x.lower() in self.common for x in whole.split()):
+                    self.short.add(whole)
         for m in known["mail"]:                        # the firm's name as its mail domain has it
             label = str(m).lower().rpartition("@")[2].split(".")[0]
             if m in known["contact_mail"] and len(label) > 3 and self.outside(str(m).lower()) and not self.shared.search(str(m).lower().rpartition("@")[2]):
@@ -157,6 +161,9 @@ class Mask:
                 one = w.loose(x) if len(x) > 5 else r"%s|%s|%s(?=\.[a-z])" % (w.loose(x.title()), w.loose(x.upper()), w.loose(x.lower()))
                 p = (r"(?:(?<![A-Za-z])|(?<=\\[nrt]))(?:%s)(?:(?![A-Za-z])|(?=(?-i:[A-Z][a-z])))" % one, re.I if len(x) > 5 else 0)
             self.names.append((w.folded(first), p, first.lower()))
+        for x in sorted(self.short - set(self.words)):
+            first = x.split()[0]
+            self.names.append((w.folded(first), (w.beside_form(x), 0), first.lower()))
 
     def _near(self, known):
         """what is no exact find: a name with one slip in it, and a first name or nickname behind a title, which alone may be an ordinary word"""
