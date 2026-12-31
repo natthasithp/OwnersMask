@@ -104,7 +104,7 @@ Fields are written `table.column`, for ERPNext `tabCustomer.customer_name`. A fi
 - **Names that stand in no field and no list** are not found: for example a driver mentioned in a note or an unlisted nickname.
 - **A misspelling is found when it is one slip away** from a listed name of 7 letters or more, and does not make ordinary words. Two slips, shorter names, a wrong first letter
   that sounds different, and in foreign names any wrong letter that sounds different, stay.
-- **A firm with a name of two or three letters** is found only beside its kind of company (`QZX Co., Ltd.`, `บริษัท QZX`). The letters alone stay.
+- **A firm with a name of two or three letters** is found only beside its kind of company (`QZX Co., Ltd.`, `บริษัท QZX`). The letters alone, or the name in small letters (`qzx company`), stay.
 - **A firm called by one ordinary word** cannot be told from that word. It stays; a name of two or more ordinary words is found as a whole.
 - **Names do not stop a copy, they are only counted**, because some are ordinary words. Addresses with a house number, contacts' phones and mails, tax and bank numbers, and ids do stop it.
 - **Text only.** Pictures, PDFs, and files packed as base64 or `--hex-blob` pass as they are. Leave those columns or files out.
